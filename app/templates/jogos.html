@@ -1,4 +1,4 @@
-{# Variáveis esperadas: jornadas (list[dict]), jogos (list[dict]), clubes (list), arbitros (list) #}
+{# Variáveis esperadas: jornadas (list), jornadas_abertas (list), proximo_numero_jornada (int), jogos (list), clubes (list), arbitros (list), is_admin (bool) #}
 {% extends "base.html" %}
 {% set active_page = 'jogos' %}
 {% block title %}Jogos e Jornadas — Handball Fantasy{% endblock %}
@@ -9,9 +9,12 @@
     <h1 class="page-title">Jogos & Jornadas</h1>
     <p class="page-subtitle">Calendário oficial global de partidas, placares calculados por estatísticas e pavilhão do clube anfitrião.</p>
   </div>
-  <button type="button" class="btn btn-gold" onclick="openModal('modal-novo-jogo')">
-    + Agendar Jogo
-  </button>
+  {% if is_admin %}
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <button type="button" class="btn btn-secondary" onclick="openModal('modal-nova-jornada')">+ Nova Jornada</button>
+      <button type="button" class="btn btn-gold" onclick="openModal('modal-novo-jogo')">+ Agendar Jogo</button>
+    </div>
+  {% endif %}
 </div>
 
 <!-- FILTRO POR JORNADA (Calendário global) -->
@@ -63,75 +66,177 @@
   {% endfor %}
 </div>
 
-<!-- MODAL: AGENDAR NOVO JOGO (sem id_pavilhao; inferido via clube_casa na 3FN) -->
-<div id="modal-novo-jogo" class="modal-backdrop">
-  <div class="modal-box">
+{% if is_admin %}
+<!-- MODAL: NOVA JORNADA -->
+<div id="modal-nova-jornada" class="modal-backdrop">
+  <div class="modal-box" style="max-width: 460px;">
     <div class="modal-header">
-      <h2 class="card-title">Agendar Novo Jogo (tabela jogo)</h2>
-      <button type="button" class="modal-close" onclick="closeModal('modal-novo-jogo')">&times;</button>
+      <h2 class="card-title">Nova Jornada</h2>
+      <button type="button" class="modal-close" aria-label="Fechar" onclick="closeModal('modal-nova-jornada')">&times;</button>
     </div>
 
-    <form action="/jogos/criar" method="POST">
-      <div class="form-row">
-        <div class="form-group">
-          <label>Jornada (Calendário Global) *</label>
-          <select name="id_jornada" required>
-            <option value="">-- Selecionar Jornada --</option>
-            {% for jor in jornadas | default([]) %}
-              <option value="{{ jor.id_jornada }}">
-                Jornada {{ jor.numero_jornada }} ({{ jor.data_inicio }} a {{ jor.data_fim }})
-              </option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label>Data e Hora *</label>
-          <input type="datetime-local" name="data_hora" required>
-        </div>
+    <form action="/jogos/jornadas/criar" method="POST">
+      <div class="form-group">
+        <label for="jornada-numero">Número da jornada *</label>
+        <input type="number" id="jornada-numero" name="numero_jornada" min="1" required value="{{ proximo_numero_jornada }}">
       </div>
 
       <div class="form-row">
         <div class="form-group">
-          <label>Equipa da Casa *</label>
-          <select name="id_clube_casa" required>
-            <option value="">-- Clube Casa --</option>
-            {% for c in clubes | default([]) %}
-              <option value="{{ c.id_clube }}">{{ c.nome }} ({{ c.pavilhao_nome }})</option>
-            {% endfor %}
-          </select>
+          <label for="jornada-inicio">Data de início *</label>
+          <input type="date" id="jornada-inicio" name="data_inicio" required>
         </div>
-
         <div class="form-group">
-          <label>Equipa Visitante *</label>
-          <select name="id_clube_fora" required>
-            <option value="">-- Clube Fora --</option>
-            {% for c in clubes | default([]) %}
-              <option value="{{ c.id_clube }}">{{ c.nome }} ({{ c.cidade }})</option>
-            {% endfor %}
-          </select>
+          <label for="jornada-fim">Data de fim *</label>
+          <input type="date" id="jornada-fim" name="data_fim" required>
         </div>
       </div>
 
-      <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.85rem;">
-        O pavilhão do encontro é atribuído automaticamente a partir do clube visitado (relação 1:1 <code>clube &rarr; pavilhao</code>).
+      <p class="modal-note">
+        Ao criar uma jornada sem resultados, o sete inicial e o capitão dos plantéis voltam a poder ser alterados.
       </p>
 
-      <div class="form-group">
-        <label>Árbitros (tabela apita)</label>
-        <select name="arbitros" multiple size="3">
-          {% for arb in arbitros | default([]) %}
-            <option value="{{ arb.id_arbitro }}">{{ arb.nome }} (Cédula: {{ arb.num_cedula }})</option>
-          {% endfor %}
-        </select>
-        <span style="font-size: 0.76rem; color: var(--text-muted);">Usa Ctrl para selecionar os 2 árbitros da partida.</span>
-      </div>
-
-      <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem;">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-novo-jogo')">Cancelar</button>
-        <button type="submit" class="btn btn-primary">Agendar Jogo</button>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-nova-jornada')">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Criar Jornada</button>
       </div>
     </form>
   </div>
 </div>
+
+<!-- MODAL: AGENDAR NOVO JOGO (o pavilhão resulta do clube da casa; só jornadas abertas) -->
+<div id="modal-novo-jogo" class="modal-backdrop">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h2 class="card-title">Agendar Novo Jogo</h2>
+      <button type="button" class="modal-close" aria-label="Fechar" onclick="closeModal('modal-novo-jogo')">&times;</button>
+    </div>
+
+    {% if not jornadas_abertas %}
+      <p class="modal-note">
+        Não há jornadas abertas: todas estão completas (9 jogos) ou já têm resultados. Cria primeiro uma <strong>Nova Jornada</strong>.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-novo-jogo')">Fechar</button>
+      </div>
+    {% else %}
+    <form action="/jogos/criar" method="POST" id="form-novo-jogo">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="jogo-jornada">Jornada *</label>
+          <select id="jogo-jornada" name="id_jornada" required>
+            <option value="">-- Selecionar Jornada --</option>
+            {% for jor in jornadas_abertas %}
+              <option value="{{ jor.id_jornada }}" data-inicio="{{ jor.data_inicio }}" data-fim="{{ jor.data_fim }}">
+                Jornada {{ jor.numero_jornada }} &middot; {{ jor.vagas }} vaga{{ 's' if jor.vagas != 1 }}
+              </option>
+            {% endfor %}
+          </select>
+          <span class="form-hint" id="jogo-jornada-hint">Só aparecem jornadas com menos de 9 jogos e sem resultados.</span>
+        </div>
+
+        <div class="form-group">
+          <label for="jogo-data">Data e hora *</label>
+          <input type="datetime-local" id="jogo-data" name="data_hora" required disabled>
+          <span class="form-hint">Dentro do intervalo de datas da jornada.</span>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="jogo-casa">Equipa da casa *</label>
+          <select id="jogo-casa" name="id_clube_casa" required>
+            <option value="">-- Clube da casa --</option>
+            {% for c in clubes | default([]) %}
+              <option value="{{ c.id_clube }}" data-pavilhao="{{ c.pavilhao_nome }} ({{ c.pavilhao_localidade }})">{{ c.nome }} &mdash; {{ c.cidade }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="jogo-fora">Equipa visitante *</label>
+          <select id="jogo-fora" name="id_clube_fora" required>
+            <option value="">-- Clube visitante --</option>
+            {% for c in clubes | default([]) %}
+              <option value="{{ c.id_clube }}">{{ c.nome }} &mdash; {{ c.cidade }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <p class="modal-note">
+        Pavilhão: <strong id="jogo-pavilhao">escolhe a equipa da casa</strong>
+        <br>O pavilhão é sempre o do clube da casa (relação 1:1 clube &rarr; pavilhão).
+      </p>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="jogo-arbitro1">Árbitro 1 *</label>
+          <select id="jogo-arbitro1" name="id_arbitro1" required>
+            <option value="">-- Árbitro --</option>
+            {% for arb in arbitros | default([]) %}
+              <option value="{{ arb.id_arbitro }}">{{ arb.nome }} (cédula {{ arb.num_cedula }})</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="jogo-arbitro2">Árbitro 2 *</label>
+          <select id="jogo-arbitro2" name="id_arbitro2" required>
+            <option value="">-- Árbitro --</option>
+            {% for arb in arbitros | default([]) %}
+              <option value="{{ arb.id_arbitro }}">{{ arb.nome }} (cédula {{ arb.num_cedula }})</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-novo-jogo')">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Agendar Jogo</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+(function () {
+  const jornada = document.getElementById('jogo-jornada');
+  if (!jornada) return;
+
+  const data = document.getElementById('jogo-data');
+  const casa = document.getElementById('jogo-casa');
+  const fora = document.getElementById('jogo-fora');
+  const arb1 = document.getElementById('jogo-arbitro1');
+  const arb2 = document.getElementById('jogo-arbitro2');
+  const pavilhao = document.getElementById('jogo-pavilhao');
+
+  // a data só pode estar dentro do intervalo da jornada escolhida
+  jornada.addEventListener('change', () => {
+    const opt = jornada.selectedOptions[0];
+    if (!opt || !opt.value) { data.disabled = true; data.value = ''; return; }
+    data.disabled = false;
+    data.min = opt.dataset.inicio + 'T00:00';
+    data.max = opt.dataset.fim + 'T23:59';
+    if (data.value && (data.value < data.min || data.value > data.max)) data.value = '';
+  });
+
+  // um clube não pode jogar contra si próprio; mostra o pavilhão da casa
+  function bloquearIguais(a, b) {
+    Array.from(b.options).forEach(o => { o.disabled = !!a.value && o.value === a.value; });
+    if (b.value && b.value === a.value) b.value = '';
+  }
+  casa.addEventListener('change', () => {
+    bloquearIguais(casa, fora);
+    pavilhao.textContent = casa.selectedOptions[0].dataset.pavilhao || 'escolhe a equipa da casa';
+  });
+  fora.addEventListener('change', () => bloquearIguais(fora, casa));
+
+  // os 2 árbitros têm de ser distintos
+  arb1.addEventListener('change', () => bloquearIguais(arb1, arb2));
+  arb2.addEventListener('change', () => bloquearIguais(arb2, arb1));
+})();
+</script>
+{% endif %}
 {% endblock %}

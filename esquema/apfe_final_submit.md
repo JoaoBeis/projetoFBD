@@ -91,3 +91,26 @@ Com a remoção de `golos_casa` e `golos_fora`, o resultado de cada jogo passa a
 * Pontos de um jogador num jogo: 4\*golos + 2\*assistências − 1\*remates falhados − 2\*exclusões de 2 min − 5\*cartão vermelho − 3\*cartão azul + 3\*defesas de GR + 0,1\*HPI, arredondados a 2 casas; o capitão vale o dobro. O peso do cartão azul foi definido por nós pois os dados que usámos como referência não têm cartões azuis.
 * O orçamento restante de um plantel é o orçamento inicial menos a soma dos `preco_compra`; assume-se que vender um jogador devolve o preço de compra.
 * Os golos de um jogo atribuem-se pelo clube atual do jogador; assume-se que não há transferências durante a época.
+
+## Programação SQL (`02_sp_functions.sql` e `03_triggers.sql`)
+
+Toda a lógica de negócio, validações de integridade e cálculos derivados foram migrados para o SQL Server, garantindo que nenhuma operação direta sobre as tabelas viola as regras do domínio:
+
+* **User-Defined Functions (`dbo.udf_*`):**
+  * **Escalares:** `udf_CalcularPontosJogadorJogo` (fórmula de pontuação fantasy), `udf_OrcamentoRestante` (saldo disponível face aos 100 000 000,00 €), `udf_JornadaAberta`, `udf_JornadaAtual`, `udf_TaticaBloqueada`, `udf_OrcamentoInicial` e `udf_MaxJogosJornada`.
+  * **Inline Table-Valued:** `udf_PontosPlantelJornada`, `udf_ClassificacaoLigaJornada` (classificação acumulada até uma jornada específica) e `udf_JogadoresPlantel`.
+* **Stored Procedures Transacionais (`dbo.pr_*`):**
+  * Encapsulam todas as operações de escrita com blocos `BEGIN TRY ... BEGIN TRAN ... COMMIT TRAN` e reversão (`ROLLBACK TRAN` + `RAISERROR`) em caso de erro: `pr_RegistarUtilizador` (cria utilizador, plantel 1:1 e inscrição na liga pública), `pr_CriarJornada`, `pr_AgendarJogo` (insere jogo e os 2 árbitros na mesma transação), `pr_RegistarEstatisticaJogo`, gestão de plantel (`pr_AdicionarJogadorPlantel`, `pr_RemoverJogadorPlantel`, `pr_ToggleTitular`, `pr_DefinirCapitao`), gestão de ligas (`pr_CriarLiga`, `pr_InscreverLiga`) e gestão de jogadores (`pr_CriarJogador`, `pr_EditarJogador`, `pr_EliminarJogador`).
+* **Triggers `AFTER` Set-Based (`dbo.trg_*`):**
+  * Implementados sobre `inserted` e `deleted` para suportar operações *multi-row*, revertendo violações com `RAISERROR(..., 16, 1); ROLLBACK TRAN`:
+    * `trg_Seleciona_IntegridadeRecalculo`: valida o limite de 14 jogadores, orçamento máximo, máximo de 7 titulares (com 1 Guarda-Redes obrigatório ao atingir 7 titulares), bloqueia alterações táticas quando a jornada atual já tem resultados (`udf_TaticaBloqueada() = 1`) e recalcula `participa_jornada` apenas para a jornada atual, preservando o histórico das jornadas concluídas.
+    * `trg_ParticipaJogo_IntegridadeRecalculo`: garante que o jogador pertence a um dos clubes do jogo e que o encontro já tem 2 árbitros atribuídos, recalculando `participa_jornada` da respetiva jornada.
+    * `trg_Apita_Integridade`: impõe o máximo de 2 árbitros por jogo e impede remover árbitros de jogos com estatísticas.
+    * `trg_Jogo_Calendario`: valida datas dentro do intervalo da jornada, máximo de 9 jogos por jornada, máximo de 1 jogo por clube na mesma jornada, confrontos únicos na época e imutabilidade de jogos com estatísticas.
+    * `trg_Jogador_TransferenciaComHistorico`: impede alterar o clube de jogadores que já tenham estatísticas registadas.
+
+## Views, Índices e Aplicação (`05_any_other_matter.sql` e `app/`)
+
+* **Views (`dbo.vw_*`):** `vw_ParticipaJogoDetalhe`, `vw_JogosDetalhe` (com pavilhão resolvido pelo clube da casa e golos agregados a partir de `participa_jogo`), `vw_PlantelResumo`, `vw_ClassificacaoLiga` e `vw_JornadasAbertas`. Todas consultam diretamente as tabelas base, sem *nested views*.
+* **Índices `NONCLUSTERED`:** Criados sobre chaves estrangeiras e atributos secundários de chaves compostas frequentemente filtrados em `JOIN` e `WHERE` (`IX_ParticipaJogo_Jogo`, `IX_Seleciona_Jogador`, `IX_ParticipaJornada_Jornada`, `IX_ParticipaLiga_Liga`, `IX_Jogo_Jornada`, `IX_Jogo_ClubeCasa`, `IX_Jogo_ClubeFora`, `IX_Apita_Jogo` e `IX_Jogador_Clube`), utilizando `INCLUDE` para evitar acessos extra às tabelas base (*covered queries*).
+* **Aplicação Flask (`app/`):** Ligada ao SQL Server via `pyodbc` (`persistence/session.py` e `persistence/repository.py`), sem cálculos nem dados *mock* em Python. Inclui autenticação com *hashes* de password (`werkzeug.security`), controlo de permissões de administrador via `conf.ini` (criação de jornadas, agendamento de jogos, lançamento de estatísticas e CRUD de jogadores) e encaminhamento das mensagens de erro do SQL Server (`RAISERROR`) para a interface.

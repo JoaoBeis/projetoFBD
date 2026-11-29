@@ -1,4 +1,4 @@
-{# Variáveis esperadas: utilizador, minhas_ligas (list), jogos_jornada (list), stats_resumo (dict) #}
+{# Variáveis esperadas: utilizador, minhas_ligas (list), jogos_jornada (list), stats_resumo (dict: pontos_totais, melhor_rank) #}
 {% extends "base.html" %}
 {% set active_page = 'inicio' %}
 {% block title %}Início — Handball Fantasy{% endblock %}
@@ -21,7 +21,7 @@
     <div>
       <h1>Olá, {{ utilizador.username }}</h1>
       <p>
-        Tens <strong>{{ minhas_ligas | default([]) | length }}</strong> liga(s) ativa(s) e <strong>{{ stats_resumo.pontos_totais if stats_resumo else 0 }}</strong> pontos acumulados esta época.
+        Tens <strong>{{ minhas_ligas | default([]) | length }}</strong> liga(s) ativa(s) e <strong>{{ stats_resumo.pontos_totais if stats_resumo else 0 }}</strong> pontos acumulados esta época{% if stats_resumo and stats_resumo.melhor_rank and stats_resumo.melhor_rank != '-' %}; a tua melhor posição é <strong>{{ stats_resumo.melhor_rank }}</strong>{% endif %}.
       </p>
     </div>
     <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">

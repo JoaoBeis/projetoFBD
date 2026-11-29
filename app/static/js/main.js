@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
     backdrop.addEventListener("click", (e) => {
       if (e.target === backdrop) {
         backdrop.classList.remove("open");
+        syncModalScroll();
       }
     });
   });
@@ -16,6 +17,7 @@ document.addEventListener("DOMContentLoaded", () => {
       document.querySelectorAll(".modal-backdrop.open").forEach((m) => {
         m.classList.remove("open");
       });
+      syncModalScroll();
     }
   });
 
@@ -37,14 +39,21 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
+function syncModalScroll() {
+  // bloqueia o scroll do fundo enquanto houver algum modal aberto
+  document.body.classList.toggle("modal-open", !!document.querySelector(".modal-backdrop.open"));
+}
+
 function openModal(modalId) {
   const el = document.getElementById(modalId);
   if (el) el.classList.add("open");
+  syncModalScroll();
 }
 
 function closeModal(modalId) {
   const el = document.getElementById(modalId);
   if (el) el.classList.remove("open");
+  syncModalScroll();
 }
 
 function openPlayerDetailModal(rowElement) {

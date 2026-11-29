@@ -1,4 +1,4 @@
-{# Variáveis esperadas: plantel (dict), jogadores_plantel (list), mercado_jogadores (list), clubes (list), posicoes (list), modo_leitura (bool) #}
+{# Variáveis esperadas: plantel (dict), jogadores_plantel (list), mercado_jogadores (list), clubes (list), posicoes (list), modo_leitura (bool), tatica_bloqueada (bool) #}
 {% extends "base.html" %}
 {% set active_page = 'plantel' %}
 {% block title %}{{ plantel.nome_plantel if plantel else 'Meu Plantel' }} — Handball Fantasy{% endblock %}
@@ -33,6 +33,14 @@
     <span class="tag tag-gold tabular">{{ plantel.pontos_acumulados if plantel else 0 }} Pts Acumulados</span>
   </div>
 </div>
+
+
+{% if not modo_leitura and tatica_bloqueada %}
+<div class="card" style="border-left: 4px solid var(--gold-accent); margin-bottom: 1rem; padding: 0.8rem 1rem; font-size: 0.88rem;">
+  <strong>Sete inicial e capitão bloqueados.</strong> A jornada em curso já tem resultados (ou ainda não há nova jornada aberta).
+  Podes contratar jogadores, que entram como suplentes; poderás escolher titulares e capitão quando for aberta a próxima jornada.
+</div>
+{% endif %}
 
 <div class="{% if not modo_leitura %}grid-2{% endif %}">
   <!-- EQUIPA SELECIONADA (tabela seleciona) -->
@@ -83,9 +91,9 @@
                   <form action="/meu-plantel/toggle-titular" method="POST" style="display: inline;">
                     <input type="hidden" name="id_jogador" value="{{ jp.id_jogador }}">
                     {% if jp.e_titular %}
-                      <button type="submit" class="btn btn-sm btn-success" title="Alternar para suplente">Titular</button>
+                      <button type="submit" class="btn btn-sm btn-success" title="{% if tatica_bloqueada %}Bloqueado: jornada em curso{% else %}Alternar para suplente{% endif %}"{% if tatica_bloqueada %} disabled{% endif %}>Titular</button>
                     {% else %}
-                      <button type="submit" class="btn btn-sm btn-secondary" title="Alternar para titular">Suplente</button>
+                      <button type="submit" class="btn btn-sm btn-secondary" title="{% if tatica_bloqueada %}Bloqueado: jornada em curso{% else %}Alternar para titular{% endif %}"{% if tatica_bloqueada %} disabled{% endif %}>Suplente</button>
                     {% endif %}
                   </form>
                 {% endif %}
@@ -101,9 +109,9 @@
                   <form action="/meu-plantel/toggle-capitao" method="POST" style="display: inline;">
                     <input type="hidden" name="id_jogador" value="{{ jp.id_jogador }}">
                     {% if jp.e_capitao %}
-                      <button type="submit" class="btn btn-sm btn-gold" title="Desmarcar capitão">&#9733; Capitão</button>
+                      <button type="submit" class="btn btn-sm btn-gold" title="{% if tatica_bloqueada %}Bloqueado: jornada em curso{% else %}Desmarcar capitão{% endif %}"{% if tatica_bloqueada %} disabled{% endif %}>&#9733; Capitão</button>
                     {% elif jp.e_titular %}
-                      <button type="submit" class="btn btn-sm btn-secondary" title="Promover a capitão">&#9734;</button>
+                      <button type="submit" class="btn btn-sm btn-secondary" title="{% if tatica_bloqueada %}Bloqueado: jornada em curso{% else %}Promover a capitão{% endif %}"{% if tatica_bloqueada %} disabled{% endif %}>&#9734;</button>
                     {% else %}
                       <button type="button" class="btn btn-sm btn-secondary" disabled style="opacity: 0.45; cursor: not-allowed;" title="Apenas titulares podem ser capitães">&#9734;</button>
                     {% endif %}

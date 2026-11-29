@@ -798,3 +798,65 @@ tr.clickable-row {
     display: none;
   }
 }
+
+/* ==========================================================================
+   MODAIS: ajustes (agendamento de jogos, nova jornada)
+   ========================================================================== */
+body.modal-open {
+  overflow: hidden; /* sem scroll do fundo com um modal aberto */
+}
+
+.form-hint {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.modal-note {
+  margin: 0 0 0.9rem;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  background-color: var(--bg-surface-alt);
+  border-left: 3px solid var(--border-strong);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.modal-box select:disabled,
+.modal-box input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.modal-box option:disabled {
+  color: var(--text-muted);
+}
+
+@media (max-width: 560px) {
+  .modal-backdrop {
+    padding: 0.5rem;
+    align-items: flex-end;
+  }
+
+  .modal-box {
+    max-height: 94vh;
+    padding: 1.1rem;
+  }
+
+  .modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .modal-actions .btn {
+    width: 100%;
+  }
+}

@@ -149,10 +149,11 @@
   </div>
 </div>
 
+{% if is_admin %}
 <!-- FORMULÁRIO DE ESTATÍSTICAS (participa_jogo: pontos calculados automaticamente) -->
 <div class="card">
   <div class="card-header">
-    <h3 class="card-title">Lançar / Atualizar Estatística de Jogador (tabela participa_jogo)</h3>
+    <h3 class="card-title">Lançar / Atualizar Estatística de Jogador</h3>
     <span class="tag tag-gold">Pontuação Automática</span>
   </div>
 
@@ -218,4 +219,5 @@
     </p>
   </form>
 </div>
+{% endif %}
 {% endblock %}
