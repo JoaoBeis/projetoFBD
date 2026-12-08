@@ -1,12 +1,12 @@
 # BD: Trabalho Prático APF-T
 
 **Grupo**: P3G2
-- João Reis, MEC: 132982
-- Rúben Marques, MEC: 133155
+- João Reis, MEC: 132982 (Esforço: 50%)
+- Rúben Marques, MEC: 133155 (Esforço: 50%)
 
 ## Introdução / Introduction
  
-Este projeto consiste no desenvolvimento da base de dados para uma plataforma de Fantasy Handball. A ideia principal é permitir que qualquer utilizador crie ou entre em ligas virtuais e monte o seu próprio plantel com jogadores reais de andebol. Planeamos que a pontuação de cada plantel seja calculada dependendo do desempenho verdadeiro dos atletas em cada jogo e jornada da vida real (Se necessário iremos adicionar dados fictícios para manter coerência com o diagrama e esquema, ou se acharmos necessário ao longo do projeto).
+Este projeto consiste no desenvolvimento da base de dados para uma plataforma de Fantasy Handball. A ideia principal é permitir que qualquer utilizador crie ou entre em ligas virtuais e monte o seu próprio plantel com jogadores reais de andebol. A pontuação de cada plantel é calculada dependendo do desempenho verdadeiro dos atletas em cada jogo e jornada da vida real.
 
 ## ​Análise de Requisitos / Requirements
 

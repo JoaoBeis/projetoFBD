@@ -23,11 +23,11 @@ Em conformidade com as regras da unidade curricular, a aplicação web não util
 
 Para garantir que nenhuma ligação fica pendente no servidor e que as regras de negócio definidas nos *Triggers* e *Stored Procedures* são comunicadas ao utilizador, o módulo `session.py` implementa quatro mecanismos principais:
 
-* **Leitura de Configuração (`conf.ini`):** Carrega dinamicamente o endereço do servidor, base de dados, credenciais e *driver* ODBC a partir da secção `[database]`, mantendo as credenciais fora do código-fonte (com `conf.ini` excluído do controlo de versões via `.gitignore` e acompanhado de `conf.ini.example`).
-* **Abertura e Fecho Determinístico (`get_connection`):** Utiliza `contextlib.closing` para assegurar o fecho imediato da ligação após cada pedido HTTP.
+* **Leitura de Configuração (`app/conf.ini`):** Carrega dinamicamente o endereço do servidor (`server`), nome da base de dados (`name`), credenciais (`username` e `password`) e *driver* ODBC (`driver`) a partir da secção `[database]`, mantendo as credenciais fora do código-fonte (para testar a aplicação com outro utilizador da base de dados, basta alterar `username` e `password` em `app/conf.ini`).
+* **Abertura e Fecho Determinístico (`create_connection`):** Utiliza `contextlib.closing` para assegurar o fecho imediato da ligação após cada pedido HTTP.
 * **Interfaces Padronizadas de Execução:**
   * `fetch_all(query, params)` e `fetch_one(query, params)`: Executam instruções `SELECT` parametrizadas (prevenindo *SQL Injection*) e convertem os registos devolvidos pelo `pyodbc` em dicionários Python indexados pelo nome da coluna.
-  * `execute(query, params)` e `call_proc(proc_name, params)`: Invocam *Stored Procedures* via `EXEC dbo.pr_...`, efetuando `conn.commit()` em caso de sucesso ou `conn.rollback()` em caso de exceção.
+  * `execute_query(query, params)` e `call_proc(proc, params, outputs)`: Executam instruções DML simples ou invocam *Stored Procedures* via `EXEC dbo.<proc>`, efetuando `conn.commit()` em caso de sucesso (e revertendo automaticamente a transação não confirmada em caso de exceção).
 * **Propagação de Erros do SGBD (`RAISERROR`):** Sempre que um *Trigger* ou *Stored Procedure* rejeita uma operação inválida (por exemplo, exceder o orçamento, ultrapassar 7 titulares ou alterar uma tática com a jornada bloqueada), o SQL Server lança `RAISERROR(..., 16, 1)`. O `session.py` captura a exceção `pyodbc.Error`, extrai a mensagem limpa do SQL Server (removendo prefixos técnicos do *driver* ODBC) e apresenta-a na interface através do sistema `flash` do Flask.
 
 ---
