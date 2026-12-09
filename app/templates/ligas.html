@@ -114,7 +114,7 @@
       <div class="form-group" id="group-codigo-acesso" style="display: none;">
         <label for="liga-codigo">Código de Acesso</label>
         <input type="text" id="liga-codigo" name="codigo_acesso" placeholder="ex: HANDBALL2026">
-        <span style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.2rem;">
+        <span class="form-hint">
           Os participantes necessitarão deste código para entrar nesta liga privada.
         </span>
       </div>
@@ -164,7 +164,7 @@ function toggleCodigoAcesso(val) {
   const grp = document.getElementById('group-codigo-acesso');
   const inp = document.getElementById('liga-codigo');
   const isPrivada = (val === '1' || val === 1);
-  if (grp) grp.style.display = isPrivada ? 'block' : 'none';
+  if (grp) grp.style.display = isPrivada ? 'flex' : 'none';
   if (inp) {
     inp.required = isPrivada;
     if (!isPrivada) inp.value = '';
