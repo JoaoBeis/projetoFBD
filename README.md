@@ -62,10 +62,13 @@ Para recriar e povoar a base de dados do zero no SQL Server, execute os ficheiro
 
 > **Nota (Perfis de Teste):** A conta **`admin`** (`admin_123`) já está configurada em `admins` no ficheiro `app/conf.ini`, dando acesso imediato às funcionalidades administrativas (criação de jornadas, agendamento de jogos, registo de estatísticas e gestão de jogadores). As restantes contas têm plantéis e históricos de jornadas pré-definidos.
 
+> **Modelo de Simulação (`admin`):** A aplicação não possui um simulador automático de partidas a decorrer em tempo real. Para simular o funcionamento real da época desportiva, utiliza-se a conta **`admin`**, onde é possível abrir jornadas, agendar jogos e lançar ou editar manualmente as estatísticas dos atletas, desencadeando automaticamente o recálculo das pontuações e classificações na base de dados.
+
 
 ---
 
-## 4. Documentação Incluída
+## 4. Documentação e Demonstração Incluídas
 
 * **`esquema/RelatorioPrincipal.pdf`**: Análise de requisitos, DER, Esquema Relacional, DDL/DML, Normalização (3FN), Programação SQL (UDFs, Stored Procedures, Triggers), Views e Índices.
 * **`esquema/RelatorioComplementar.pdf`**: Anexo obrigatório relativo à camada de interação em SQL nativo (`pyodbc`) entre a aplicação web Flask e o SQL Server.
+* **`video.mp4`**: Vídeo de demonstração com o percurso funcional completo da aplicação e validações de integridade no SQL Server.
