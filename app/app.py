@@ -229,11 +229,8 @@ def plantel_detalhe(id_plantel):
 @login_required
 def renomear_plantel():
     nome = (request.form.get("nome_plantel") or request.form.get("nome") or "").strip()
-    if not nome or len(nome) > 100:
-        flash("Indica um nome de plantel (máximo 100 caracteres).", "error")
-    else:
-        run_db(repo.rename_plantel, user_plantel()["id_plantel"], nome,
-               success=f"Nome do plantel atualizado para '{nome}'!")
+    run_db(repo.rename_plantel, user_plantel()["id_plantel"], nome,
+           success=f"Nome do plantel atualizado para '{nome}'!")
     return redirect(url_for("meu_plantel"))
 
 

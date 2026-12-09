@@ -1,4 +1,5 @@
 USE p3g2;
+GO
 
 INSERT INTO pais (nome, sigla) VALUES
     ('Alemanha', 'DEU'),

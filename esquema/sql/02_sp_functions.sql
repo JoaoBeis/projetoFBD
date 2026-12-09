@@ -780,6 +780,42 @@ BEGIN
 END;
 GO
 
+-- Renomear plantel
+IF OBJECT_ID('dbo.pr_RenomearPlantel', 'P') IS NOT NULL DROP PROCEDURE dbo.pr_RenomearPlantel;
+GO
+
+CREATE PROCEDURE dbo.pr_RenomearPlantel
+    @id_plantel   INT,
+    @nome_plantel NVARCHAR(100)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    BEGIN TRY
+        BEGIN TRAN;
+
+        SET @nome_plantel = LTRIM(RTRIM(@nome_plantel));
+
+        IF NOT EXISTS (SELECT 1 FROM dbo.plantel WHERE id_plantel = @id_plantel)
+            RAISERROR('Plantel não encontrado.', 16, 1);
+
+        IF ISNULL(@nome_plantel, N'') = N'' OR LEN(@nome_plantel) > 100
+            RAISERROR('Indica um nome de plantel válido (máximo 100 caracteres).', 16, 1);
+
+        UPDATE dbo.plantel
+        SET nome_plantel = @nome_plantel
+        WHERE id_plantel = @id_plantel;
+
+        COMMIT TRAN;
+    END TRY
+    BEGIN CATCH
+        ROLLBACK TRAN;
+        DECLARE @msg NVARCHAR(2048) = ERROR_MESSAGE();
+        RAISERROR('%s', 16, 1, @msg);
+    END CATCH
+END;
+GO
+
 -- ---------------------------------------------------------------------------
 -- 3.6 Gestao de ligas
 -- ---------------------------------------------------------------------------

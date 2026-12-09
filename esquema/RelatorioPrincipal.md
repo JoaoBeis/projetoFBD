@@ -37,7 +37,7 @@ Uma liga pode também ser relativa a uma país, mas já é opcional.
 
 [SQL DDL File](sql/01_ddl.sql "SQLFileQuestion")
 
-O `01_ddl.sql` e o `04_db_init.sql` contêm o esquema e os dados iniciais. A normalização é aplicada pela query `normalizacao.sql` que se executa a seguir a esses dois e leva a base de dados ao esquema final representado no ER:
+O `01_ddl.sql` e o [`04_db_init.sql`](sql/04_db_init.sql) contêm o esquema e os dados iniciais. A normalização é aplicada pela query [`normalizacao.sql`](sql/normalizacao.sql) que se executa a seguir a esses dois e leva a base de dados ao esquema final representado no ER:
 
 `01_ddl.sql` -> `04_db_init.sql` -> `normalizacao.sql`
 
@@ -92,7 +92,7 @@ Com a remoção de `golos_casa` e `golos_fora`, o resultado de cada jogo passa a
 * O orçamento restante de um plantel é o orçamento inicial menos a soma dos `preco_compra`; assume-se que vender um jogador devolve o preço de compra.
 * Os golos de um jogo atribuem-se pelo clube atual do jogador; assume-se que não há transferências durante a época.
 
-## Programação SQL (`02_sp_functions.sql` e `03_triggers.sql`)
+## Programação SQL ([`02_sp_functions.sql`](sql/02_sp_functions.sql) e [`03_triggers.sql`](sql/03_triggers.sql))
 
 Toda a lógica de negócio, validações de integridade e cálculos derivados foram migrados para o SQL Server, garantindo que nenhuma operação direta sobre as tabelas viola as regras do domínio:
 
@@ -109,7 +109,7 @@ Toda a lógica de negócio, validações de integridade e cálculos derivados fo
     * `trg_Jogo_Calendario`: valida datas dentro do intervalo da jornada, máximo de 9 jogos por jornada, máximo de 1 jogo por clube na mesma jornada, confrontos únicos na época e imutabilidade de jogos com estatísticas.
     * `trg_Jogador_TransferenciaComHistorico`: impede alterar o clube de jogadores que já tenham estatísticas registadas.
 
-## Views, Índices e Aplicação (`05_any_other_matter.sql` e `app/`)
+## Views, Índices e Aplicação ([`05_any_other_matter.sql`](sql/05_any_other_matter.sql) e `app/`)
 
 * **Views (`dbo.vw_*`):** `vw_ParticipaJogoDetalhe`, `vw_JogosDetalhe` (com pavilhão resolvido pelo clube da casa e golos agregados a partir de `participa_jogo`), `vw_PlantelResumo`, `vw_ClassificacaoLiga` e `vw_JornadasAbertas`. Todas consultam diretamente as tabelas base, sem *nested views*.
 * **Índices `NONCLUSTERED`:** Criados sobre chaves estrangeiras e atributos secundários de chaves compostas frequentemente filtrados em `JOIN` e `WHERE` (`IX_ParticipaJogo_Jogo`, `IX_Seleciona_Jogador`, `IX_ParticipaJornada_Jornada`, `IX_ParticipaLiga_Liga`, `IX_Jogo_Jornada`, `IX_Jogo_ClubeCasa`, `IX_Jogo_ClubeFora`, `IX_Apita_Jogo` e `IX_Jogador_Clube`), utilizando `INCLUDE` para evitar acessos extra às tabelas base (*covered queries*).

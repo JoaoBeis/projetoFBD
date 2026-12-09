@@ -17,11 +17,11 @@ CONF_FILE = Path(__file__).parent.parent / "conf.ini"
 
 
 # ------------------------------------------------------------------------------
-# Configuração (app/conf.ini; modelo em conf.ini.example)
+# Configuração (app/conf.ini)
 # ------------------------------------------------------------------------------
 @functools.cache
 def _config() -> configparser.ConfigParser:
-    assert CONF_FILE.exists(), "Ficheiro conf.ini não encontrado (copiar conf.ini.example)"
+    assert CONF_FILE.exists(), "Ficheiro app/conf.ini não encontrado"
     config = configparser.ConfigParser()
     config.read(CONF_FILE, encoding="utf-8")
     return config

@@ -1,3 +1,6 @@
+USE p3g2;
+GO
+
 CREATE TABLE pessoa (
     id_pessoa INT IDENTITY(1,1) NOT NULL,
     primeiro_nome VARCHAR(50) NOT NULL,

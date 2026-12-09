@@ -6,7 +6,7 @@ violação de regra volta como pyodbc.Error (ver session.db_error_message).
 """
 from datetime import date, datetime
 
-from persistence.session import call_proc, execute_query, fetch_all, fetch_one
+from persistence.session import call_proc, fetch_all, fetch_one
 
 _JOGADOR_SELECT = """
     SELECT j.id_jogador, pe.primeiro_nome, pe.apelido, pe.data_nasc, j.nome_pais,
@@ -56,8 +56,8 @@ def get_plantel(id_plantel: int) -> dict | None:
     return fetch_one("SELECT * FROM dbo.vw_PlantelResumo WHERE id_plantel = ?", (id_plantel,))
 
 
-def rename_plantel(id_plantel: int, nome: str) -> int:
-    return execute_query("UPDATE dbo.plantel SET nome_plantel = ? WHERE id_plantel = ?", (nome, id_plantel))
+def rename_plantel(id_plantel: int, nome_plantel: str) -> None:
+    call_proc("pr_RenomearPlantel", (id_plantel, nome_plantel))
 
 
 def plantel_players(id_plantel: int) -> list[dict]:

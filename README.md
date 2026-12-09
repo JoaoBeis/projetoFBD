@@ -51,6 +51,8 @@ Para recriar e povoar a base de dados do zero no SQL Server, execute os ficheiro
    ```
 4. Abra no navegador o endereço indicado no terminal (por omissão `http://127.0.0.1:5000`).
 
+> **Nota (Perfil de Administrador):** Para testar funcionalidades administrativas (criação de jornadas, agendamento de jogos, registo de estatísticas e gestão de jogadores), registe uma conta na aplicação e acrescente o respetivo `username` à lista `admins` na secção `[app]` de `app/conf.ini`.
+
 ---
 
 ## 4. Documentação Incluída
