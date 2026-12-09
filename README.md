@@ -51,7 +51,17 @@ Para recriar e povoar a base de dados do zero no SQL Server, execute os ficheiro
    ```
 4. Abra no navegador o endereço indicado no terminal (por omissão `http://127.0.0.1:5000`).
 
-> **Nota (Perfil de Administrador):** Para testar funcionalidades administrativas (criação de jornadas, agendamento de jogos, registo de estatísticas e gestão de jogadores), registe uma conta na aplicação e acrescente o respetivo `username` à lista `admins` na secção `[app]` de `app/conf.ini`.
+> ### Contas de Teste pré-definidas (`04_db_init.sql`)
+>| Perfil | Username | Email | Password |
+>| :--- | :--- | :--- | :--- |
+>| **Administrador** | `admin` | `admin@fantasyhandball.pt` | `admin_123` |
+>| **Utilizador** | `joao_silva` | `joao.silva@gmail.com` | `joao_456` |
+>| **Utilizador** | `maria_santos` | `maria.santos@outlook.pt` | `maria_789` |
+>| **Utilizador** | `carlos_mendes` | `carlos.m@sapo.pt` | `carlos_012` |
+>| **Utilizador** | `ana_coach` | `ana.coach@yahoo.com` | `ana_345` |
+
+> **Nota (Perfis de Teste):** A conta **`admin`** (`admin_123`) já está configurada em `admins` no ficheiro `app/conf.ini`, dando acesso imediato às funcionalidades administrativas (criação de jornadas, agendamento de jogos, registo de estatísticas e gestão de jogadores). As restantes contas têm plantéis e históricos de jornadas pré-definidos.
+
 
 ---
 
