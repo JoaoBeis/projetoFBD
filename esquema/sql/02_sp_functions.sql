@@ -1,40 +1,11 @@
--- ============================================================================
--- 02_sp_functions.sql  -  UDFs e Stored Procedures (Fantasy Handball)
---
--- ORDEM DE EXECUCAO: 01_ddl -> 04_db_init -> normalizacao -> 02_sp_functions
---                    -> 03_triggers -> 05_any_other_matter
--- Re-executavel: cada objeto e apagado (IF OBJECT_ID ... DROP) e recriado.
--- Cada CREATE esta na sua propria batch (GO).
--- Convencoes: dbo.udf_ (funcoes), dbo.pr_ (procedures; nunca sp_).
---
--- DEFINICOES DE NEGOCIO USADAS NESTE FICHEIRO E NOS TRIGGERS:
---   * Jornada COMPLETA   : tem 9 jogos agendados (18 clubes / 2).
---   * Jornada ABERTA     : aceita novos jogos = menos de 9 jogos E nenhum jogo com
---                          resultados (participa_jogo). udf_JornadaAberta.
---   * Jornada CONCLUIDA  : completa e com resultados em TODOS os jogos.
---   * Jornada ATUAL      : a primeira jornada (por numero_jornada) nao concluida.
---                          So esta jornada e recalculada quando o plantel muda;
---                          as concluidas mantem o historico. udf_JornadaAtual.
---   * Tatica BLOQUEADA   : nao ha jornada atual OU a jornada atual ja tem resultados.
---                          Nesse periodo nao se alteram e_titular/e_capitao e as
---                          contratacoes entram como suplentes. Desbloqueia sozinha
---                          quando e criada uma nova jornada (sem resultados).
---                          udf_TaticaBloqueada.
--- ============================================================================
 USE p3g2;
 GO
 
--- Necessario porque seleciona e liga tem indices filtrados: as procedures e os
--- triggers guardam estas opcoes no momento da criacao.
+-- necessario para indices filtrados em seleciona e liga
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
 
--- ============================================================================
--- 1. UDFs ESCALARES
--- ============================================================================
-
--- Constante: orcamento inicial de cada plantel
 IF OBJECT_ID('dbo.udf_OrcamentoInicial', 'FN') IS NOT NULL DROP FUNCTION dbo.udf_OrcamentoInicial;
 GO
 
@@ -58,8 +29,7 @@ BEGIN
 END;
 GO
 
--- Pontos fantasy de um jogador num jogo (formula identica a calculations.py,
--- arredondada a 2 casas). Substitui a coluna derivada participa_jogo.pontos_obtidos.
+-- formula identica a calculations.py (substitui coluna derivada pontos_obtidos)
 IF OBJECT_ID('dbo.udf_CalcularPontosJogadorJogo', 'FN') IS NOT NULL DROP FUNCTION dbo.udf_CalcularPontosJogadorJogo;
 GO
 
@@ -107,7 +77,7 @@ BEGIN
 END;
 GO
 
--- 1 se a jornada ainda aceita jogos (existe, < 9 jogos e sem resultados), 0 caso contrario
+-- 1 se a jornada existe, tem menos de 9 jogos e ainda nao tem resultados
 IF OBJECT_ID('dbo.udf_JornadaAberta', 'FN') IS NOT NULL DROP FUNCTION dbo.udf_JornadaAberta;
 GO
 
@@ -131,8 +101,7 @@ BEGIN
 END;
 GO
 
--- Id da jornada atual: a primeira (por numero) que nao esta concluida.
--- Concluida = 9 jogos e todos com resultados. Devolve NULL se todas estiverem concluidas.
+-- primeira jornada (por numero) ainda nao concluida; NULL se todas concluidas
 IF OBJECT_ID('dbo.udf_JornadaAtual', 'FN') IS NOT NULL DROP FUNCTION dbo.udf_JornadaAtual;
 GO
 
@@ -157,10 +126,7 @@ BEGIN
 END;
 GO
 
--- 1 se as alteracoes taticas (e_titular, e_capitao) estao bloqueadas:
---   * nao existe jornada atual (todas concluidas), ou
---   * a jornada atual ja tem resultados registados (participa_jogo).
--- Quando o admin cria uma nova jornada (sem resultados) passa a 0 automaticamente.
+-- 1 se nao ha jornada atual ou se a atual ja tem resultados
 IF OBJECT_ID('dbo.udf_TaticaBloqueada', 'FN') IS NOT NULL DROP FUNCTION dbo.udf_TaticaBloqueada;
 GO
 
@@ -184,12 +150,7 @@ BEGIN
 END;
 GO
 
--- ============================================================================
--- 2. UDFs INLINE TABLE-VALUED (RETURNS TABLE AS RETURN)
--- ============================================================================
-
--- Pontos de TODOS os plantéis numa jornada: titulares, capitao x2.
--- Usada pelos triggers (CROSS APPLY por jornada afetada).
+-- titulares contam 1x e capitao 2x
 IF OBJECT_ID('dbo.udf_PontosPlantelJornada', 'IF') IS NOT NULL DROP FUNCTION dbo.udf_PontosPlantelJornada;
 GO
 
@@ -216,12 +177,7 @@ RETURN (
 );
 GO
 
--- Classificacao de uma liga ate uma jornada (inclusive).
---   pontos_jornada = pontos nessa jornada; pontos_totais = acumulado ate essa jornada.
---   @id_jornada = NULL -> classificacao geral (total de todas as jornadas; pontos_jornada = ultima).
--- A posicao e dada pela ordenacao da consulta (a app mostra loop.index):
--- Uso:  SELECT * FROM dbo.udf_ClassificacaoLigaJornada(1, 3) ORDER BY pontos_totais DESC;
---       SELECT * FROM dbo.udf_ClassificacaoLigaJornada(1, DEFAULT) ORDER BY pontos_totais DESC;
+-- @id_jornada = NULL devolve a classificacao geral acumulada
 IF OBJECT_ID('dbo.udf_ClassificacaoLigaJornada', 'IF') IS NOT NULL DROP FUNCTION dbo.udf_ClassificacaoLigaJornada;
 GO
 
@@ -257,7 +213,6 @@ RETURN (
 );
 GO
 
--- Jogadores de um plantel com os dados que plantel.html mostra
 IF OBJECT_ID('dbo.udf_JogadoresPlantel', 'IF') IS NOT NULL DROP FUNCTION dbo.udf_JogadoresPlantel;
 GO
 
@@ -301,16 +256,7 @@ RETURN (
 );
 GO
 
--- ============================================================================
--- 3. STORED PROCEDURES (transacionais)
---    Padrao: SET NOCOUNT ON; BEGIN TRY / BEGIN TRAN / COMMIT TRAN; no CATCH faz-se
---    ROLLBACK e repoe-se a mensagem original com RAISERROR (a app mostra-a ao utilizador).
---    Os triggers de 03_triggers.sql repetem as regras: um INSERT direto nao as contorna.
--- ============================================================================
-
--- ---------------------------------------------------------------------------
--- 3.1 Registar utilizador + plantel (1:1) + inscricao na liga publica principal
--- ---------------------------------------------------------------------------
+-- cria utilizador, plantel (1:1) e inscreve na liga publica na mesma transacao
 IF OBJECT_ID('dbo.pr_RegistarUtilizador', 'P') IS NOT NULL DROP PROCEDURE dbo.pr_RegistarUtilizador;
 GO
 
@@ -364,10 +310,7 @@ BEGIN
 END;
 GO
 
--- ---------------------------------------------------------------------------
--- 3.2 Criar jornada (calendario global). Nao pedida no enunciado, mas sem ela a
---     app nao consegue criar jornadas novas (todas as do seed estao completas).
--- ---------------------------------------------------------------------------
+-- calendario global (sem id_liga)
 IF OBJECT_ID('dbo.pr_CriarJornada', 'P') IS NOT NULL DROP PROCEDURE dbo.pr_CriarJornada;
 GO
 
@@ -410,10 +353,7 @@ BEGIN
 END;
 GO
 
--- ---------------------------------------------------------------------------
--- 3.3 Agendar jogo: insere o jogo e os 2 arbitros na mesma transacao
---     (o pavilhao nao se escolhe: resulta de clube_casa.id_pavilhao)
--- ---------------------------------------------------------------------------
+-- insere jogo e 2 arbitros na mesma transacao (pavilhao deriva de clube_casa)
 IF OBJECT_ID('dbo.pr_AgendarJogo', 'P') IS NOT NULL DROP PROCEDURE dbo.pr_AgendarJogo;
 GO
 
@@ -465,11 +405,6 @@ BEGIN
 END;
 GO
 
--- ---------------------------------------------------------------------------
--- 3.4 Registar (inserir ou atualizar) a estatistica de um jogador num jogo
---     Os pontos e o resultado sao derivados; o trigger de participa_jogo recalcula
---     participa_jornada da jornada do jogo.
--- ---------------------------------------------------------------------------
 IF OBJECT_ID('dbo.pr_RegistarEstatisticaJogo', 'P') IS NOT NULL DROP PROCEDURE dbo.pr_RegistarEstatisticaJogo;
 GO
 
@@ -504,6 +439,7 @@ BEGIN
         IF @cartoes_vermelhos > 1 OR @cartoes_azuis > 1
             RAISERROR('Máximo de 1 cartão vermelho e 1 cartão azul por jogador e jogo.', 16, 1);
 
+        -- atualiza estatistica existente ou insere nova
         UPDATE dbo.participa_jogo
         SET golos = @golos,
             assistencias = @assistencias,
@@ -533,14 +469,6 @@ BEGIN
 END;
 GO
 
--- ---------------------------------------------------------------------------
--- 3.5 Gestao de plantel
--- ---------------------------------------------------------------------------
-
--- Contratar jogador (preco = valor de mercado atual, fixado em preco_compra).
--- Entra como titular se couber nos 7 e respeitando 1 GR titular; o ultimo lugar
--- de titular fica reservado ao GR enquanto ainda nao houver um. Com a tatica
--- bloqueada (udf_TaticaBloqueada) entra sempre como suplente.
 IF OBJECT_ID('dbo.pr_AdicionarJogadorPlantel', 'P') IS NOT NULL DROP PROCEDURE dbo.pr_AdicionarJogadorPlantel;
 GO
 
@@ -596,6 +524,7 @@ BEGIN
 
         DECLARE @e_titular BIT = 0;
 
+        -- reserva a 7.a vaga titular para o GR se ainda nao houver um
         IF @n_titulares < 7
         BEGIN
             IF @e_gr = 1
@@ -604,7 +533,7 @@ BEGIN
                 SET @e_titular = CASE WHEN @n_titulares < 6 OR @n_gr_titulares = 1 THEN 1 ELSE 0 END;
         END;
 
-        -- com a tatica bloqueada (jornada em curso/concluida) contrata-se sempre para o banco
+        -- com tatica bloqueada contrata sempre como suplente
         IF dbo.udf_TaticaBloqueada() = 1
             SET @e_titular = 0;
 
@@ -641,7 +570,7 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM dbo.seleciona WHERE id_plantel = @id_plantel AND id_jogador = @id_jogador)
             RAISERROR('Jogador não encontrado no plantel.', 16, 1);
 
-        -- vender um titular durante uma jornada com resultados alteraria os pontos dessa jornada
+        -- impede vender titular durante jornada em curso com resultados
         IF EXISTS (SELECT 1 FROM dbo.seleciona WHERE id_plantel = @id_plantel AND id_jogador = @id_jogador AND e_titular = 1)
            AND dbo.udf_TaticaBloqueada() = 1
            AND dbo.udf_JornadaAtual() IS NOT NULL
@@ -660,7 +589,7 @@ BEGIN
 END;
 GO
 
--- Alternar titular/suplente. Passar a suplente retira tambem a capitania.
+-- Alternar titular/suplente. Passar a suplente retira tambem a ser capitão.
 IF OBJECT_ID('dbo.pr_ToggleTitular', 'P') IS NOT NULL DROP PROCEDURE dbo.pr_ToggleTitular;
 GO
 
@@ -691,6 +620,7 @@ BEGIN
 
         IF @e_titular = 1
         BEGIN
+            -- passar a suplente remove tambem ser capitão
             UPDATE dbo.seleciona
             SET e_titular = 0, e_capitao = 0
             WHERE id_plantel = @id_plantel AND id_jogador = @id_jogador;
@@ -760,7 +690,7 @@ BEGIN
         IF @e_capitao = 1 AND @e_titular = 0
             RAISERROR('Apenas jogadores titulares podem ser capitães.', 16, 1);
 
-        -- primeiro limpa-se a capitania do plantel, depois atribui-se (indice unico filtrado)
+        -- limpa ser capitão anterior antes de atribuir nova (indice unico filtrado)
         UPDATE dbo.seleciona
         SET e_capitao = 0
         WHERE id_plantel = @id_plantel AND e_capitao = 1;
@@ -816,12 +746,6 @@ BEGIN
 END;
 GO
 
--- ---------------------------------------------------------------------------
--- 3.6 Gestao de ligas
--- ---------------------------------------------------------------------------
-
--- Criar liga e inscrever automaticamente o plantel do criador.
--- Liga publica forca codigo_acesso = NULL; liga privada exige codigo unico.
 IF OBJECT_ID('dbo.pr_CriarLiga', 'P') IS NOT NULL DROP PROCEDURE dbo.pr_CriarLiga;
 GO
 
@@ -849,6 +773,7 @@ BEGIN
         IF @e_privada = 1 AND @codigo_acesso IS NULL
             RAISERROR('As ligas privadas exigem um código de acesso.', 16, 1);
 
+        -- ligas publicas forcam codigo_acesso = NULL
         IF @e_privada = 0
             SET @codigo_acesso = NULL;
 
@@ -927,9 +852,6 @@ BEGIN
 END;
 GO
 
--- ---------------------------------------------------------------------------
--- 3.7 CRUD de jogadores (pessoa + jogador na mesma transacao)
--- ---------------------------------------------------------------------------
 IF OBJECT_ID('dbo.pr_CriarJogador', 'P') IS NOT NULL DROP PROCEDURE dbo.pr_CriarJogador;
 GO
 
@@ -1031,6 +953,7 @@ BEGIN
         IF (@altura IS NOT NULL AND @altura <= 0) OR (@peso IS NOT NULL AND @peso <= 0) OR @valor_mercado < 0
             RAISERROR('Altura e peso têm de ser positivos e o valor de mercado não pode ser negativo.', 16, 1);
 
+        -- impede alterar posicao de jogador titular num plantel
         IF EXISTS (SELECT 1 FROM dbo.jogador WHERE id_jogador = @id_jogador AND id_posicao <> @id_posicao)
            AND EXISTS (SELECT 1 FROM dbo.seleciona WHERE id_jogador = @id_jogador AND e_titular = 1)
             RAISERROR('Não é possível mudar a posição de um jogador que é titular num plantel.', 16, 1);
@@ -1083,6 +1006,7 @@ BEGIN
         IF EXISTS (SELECT 1 FROM dbo.seleciona WHERE id_jogador = @id_jogador)
             RAISERROR('Não é possível eliminar um jogador que está em plantéis ativos.', 16, 1);
 
+        -- DELETE em pessoa propaga para jogador (ON DELETE CASCADE)
         DELETE FROM dbo.pessoa
         WHERE id_pessoa = @id_jogador;
 

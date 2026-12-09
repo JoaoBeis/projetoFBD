@@ -1,26 +1,9 @@
--- ============================================================================
--- 05_any_other_matter.sql  -  Views de leitura e indices (Fantasy Handball)
---
--- ORDEM DE EXECUCAO: 01_ddl -> 04_db_init -> normalizacao -> 02_sp_functions
---                    -> 03_triggers -> 05_any_other_matter
--- Pre-requisito: 02_sp_functions.sql (as views usam as UDFs dbo.udf_*).
--- Re-executavel: views apagadas (IF OBJECT_ID ... DROP) e recriadas; indices idem.
--- Cada CREATE VIEW esta na sua propria batch (GO).
---
--- REGRAS: nenhuma view le outra view (nested views proibidas) e nenhuma stored
--- procedure le views: todas consultam diretamente as tabelas base. As views servem
--- a aplicacao (app.py) com os atributos derivados ja calculados.
--- ============================================================================
 USE p3g2;
 GO
 
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
-
--- ============================================================================
--- 1. VIEWS
--- ============================================================================
 
 -- Estatistica de cada jogador em cada jogo, com os pontos fantasy (derivados)
 IF OBJECT_ID('dbo.vw_ParticipaJogoDetalhe', 'V') IS NOT NULL DROP VIEW dbo.vw_ParticipaJogoDetalhe;
@@ -52,8 +35,7 @@ INNER JOIN dbo.pessoa  AS pe ON pe.id_pessoa = j.id_jogador
 INNER JOIN dbo.jogo    AS jg ON jg.id_jogo   = pj.id_jogo;
 GO
 
--- Jogo com jornada, clubes, pavilhao (via clube da casa) e resultado derivado.
--- golos_casa / golos_fora = NULL enquanto o jogo nao tem estatisticas (a app mostra "VS").
+-- golos_casa / golos_fora = NULL enquanto o jogo nao tem estatisticas
 IF OBJECT_ID('dbo.vw_JogosDetalhe', 'V') IS NOT NULL DROP VIEW dbo.vw_JogosDetalhe;
 GO
 
@@ -123,9 +105,7 @@ LEFT JOIN (
 ) AS pts ON pts.id_plantel = p.id_plantel;
 GO
 
--- Classificacao geral de cada liga. A ordem e a posicao sao dadas pela consulta da app:
---   SELECT * FROM dbo.vw_ClassificacaoLiga WHERE id_liga = ? ORDER BY pontos_totais DESC
--- Para uma jornada especifica usar dbo.udf_ClassificacaoLigaJornada(@id_liga, @id_jornada).
+-- Classificacao geral de cada liga. Para uma jornada especifica usar dbo.udf_ClassificacaoLigaJornada(@id_liga, @id_jornada).
 IF OBJECT_ID('dbo.vw_ClassificacaoLiga', 'V') IS NOT NULL DROP VIEW dbo.vw_ClassificacaoLiga;
 GO
 
@@ -174,29 +154,21 @@ WHERE dbo.udf_JornadaAberta(jo.id_jornada) = 1
 GROUP BY jo.id_jornada, jo.numero_jornada, jo.data_inicio, jo.data_fim;
 GO
 
--- ============================================================================
--- 2. INDICES NONCLUSTERED
---    As PK compostas ja indexam o 1.o atributo: participa_jogo(id_jogador, id_jogo),
---    seleciona(id_plantel, id_jogador), participa_jornada(id_plantel, id_jornada),
---    participa_liga(id_plantel, id_liga), apita(id_arbitro, id_jogo). Por isso NAO se
---    cria indice em seleciona(id_plantel) nem participa_jornada(id_plantel); os
---    indices abaixo cobrem as pesquisas pelo OUTRO atributo da chave e as FK.
---    (UNIQUE ja indexa: clube.nome, clube.id_pavilhao, treinador.id_clube, plantel.id_utilizador...)
---    O IF EXISTS (sys.indexes) antes de cada DROP INDEX torna o script re-executavel.
--- ============================================================================
+-- As PK compostas ja indexam o 1º atributo: 
+-- participa_jogo(id_jogador, id_jogo), seleciona(id_plantel, id_jogador), participa_jornada(id_plantel, id_jornada), participa_liga(id_plantel, id_liga), apita(id_arbitro, id_jogo).
+-- Por isso NAO se cria indice em seleciona(id_plantel) nem participa_jornada(id_plantel); os indices abaixo cobrem as pesquisas pelo OUTRO atributo da chave e as FK.
+-- (UNIQUE ja indexa: clube.nome, clube.id_pavilhao, treinador.id_clube, plantel.id_utilizador...)
+-- O IF EXISTS (sys.indexes) antes de cada DROP INDEX torna o script re-executavel.
 
--- Ficha de jogo, resultado (soma de golos) e pontos por jogo: pesquisa por id_jogo
--- (a PK comeca em id_jogador). INCLUDE cobre as colunas lidas, sem voltar a tabela.
+-- Ficha de jogo, resultado e pontos por jogo: pesquisa por id_jogo (a PK comeca em id_jogador). 
 IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ParticipaJogo_Jogo' AND object_id = OBJECT_ID('dbo.participa_jogo'))
     DROP INDEX IX_ParticipaJogo_Jogo ON dbo.participa_jogo;
 CREATE NONCLUSTERED INDEX IX_ParticipaJogo_Jogo
     ON dbo.participa_jogo (id_jogo)
-    INCLUDE (id_jogador, golos, assistencias, remates_falhados, exclusoes_2min,
-             cartoes_vermelhos, cartoes_azuis, defesas_gr, hpi);
+    INCLUDE (id_jogador, golos, assistencias, remates_falhados, exclusoes_2min, cartoes_vermelhos, cartoes_azuis, defesas_gr, hpi);
 GO
 
--- Recalculo de pontos: dado um jogador, que plantéis o tem como titular/capitao
--- (a PK de seleciona comeca em id_plantel).
+-- Recalculo de pontos: dado um jogador, que plantéis o tem como titular/capitao (a PK de seleciona comeca em id_plantel).
 IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Seleciona_Jogador' AND object_id = OBJECT_ID('dbo.seleciona'))
     DROP INDEX IX_Seleciona_Jogador ON dbo.seleciona;
 CREATE NONCLUSTERED INDEX IX_Seleciona_Jogador
@@ -204,8 +176,7 @@ CREATE NONCLUSTERED INDEX IX_Seleciona_Jogador
     INCLUDE (id_plantel, e_titular, e_capitao);
 GO
 
--- Classificacao por jornada e recalculo: linhas de uma jornada
--- (a PK de participa_jornada comeca em id_plantel).
+-- Classificacao por jornada e recalculo: linhas de uma jornada (a PK de participa_jornada comeca em id_plantel).
 IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ParticipaJornada_Jornada' AND object_id = OBJECT_ID('dbo.participa_jornada'))
     DROP INDEX IX_ParticipaJornada_Jornada ON dbo.participa_jornada;
 CREATE NONCLUSTERED INDEX IX_ParticipaJornada_Jornada
@@ -252,13 +223,3 @@ CREATE NONCLUSTERED INDEX IX_Jogador_Clube
     ON dbo.jogador (id_clube)
     INCLUDE (id_posicao, valor_mercado);
 GO
-
--- ============================================================================
--- 3. VERIFICACOES RAPIDAS (executar depois de correr tudo; ver valores esperados)
--- ============================================================================
--- SELECT * FROM dbo.vw_PlantelResumo ORDER BY id_plantel;          -- pontos_acumulados do seed corrigido: 558.36 / 466.14 / 366.63 / 668.94 / 0.00 (plantel 5 = admin)
--- SELECT * FROM dbo.vw_JogosDetalhe ORDER BY id_jogo;              -- 45 jogos, golos_casa/golos_fora preenchidos
--- SELECT * FROM dbo.vw_JornadasAbertas;                            -- vazia no seed (as 5 jornadas estao completas)
--- SELECT * FROM dbo.vw_ClassificacaoLiga ORDER BY id_liga, pontos_totais DESC;
--- SELECT * FROM dbo.udf_ClassificacaoLigaJornada(1, 3) ORDER BY pontos_totais DESC;
--- SELECT dbo.udf_JornadaAtual();                                   -- NULL no seed (todas concluidas)

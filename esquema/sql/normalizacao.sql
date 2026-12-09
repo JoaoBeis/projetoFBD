@@ -1,11 +1,3 @@
--- normalizacao.sql
-
--- Aplica a normalizacao (3FN) a BD criada por 01_ddl.sql + 04_db_init.sql.
--- Corresponde ao DER/ER finais.
-
--- ORDEM DE EXECUCAO: 01_ddl.sql -> 04_db_init.sql -> normalizacao.sql
--- Correr UMA vez, sobre uma BD acabada de criar com 01 e 04.
-
 USE p3g2;
 GO
 
@@ -19,11 +11,11 @@ SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
 
--- 1. MOVER id_pavilhao DE jogo PARA clube (3FN: id_clube_casa -> id_pavilhao)
+-- mover id_pavilhao de jogo para clube (3FN)
 ALTER TABLE dbo.clube ADD id_pavilhao INT NULL;
 GO
 
--- cada clube joga no pavilhao com o mesmo id (mesma cidade;)
+-- cada clube joga no pavilhao com o mesmo id
 UPDATE dbo.clube
 SET id_pavilhao = id_clube;
 GO
@@ -38,16 +30,13 @@ ALTER TABLE dbo.jogo DROP CONSTRAINT JOGO_PAVILHAO_FK;
 ALTER TABLE dbo.jogo DROP COLUMN id_pavilhao;
 GO
 
--- 2. DESLIGAR jornada DE liga (jornada = calendario real, global)
+-- desligar jornada de liga (calendario global)
 ALTER TABLE dbo.jornada DROP CONSTRAINT JORNADA_LIGA_FK;
 ALTER TABLE dbo.jornada DROP COLUMN id_liga;
 ALTER TABLE dbo.jornada ADD CONSTRAINT JORNADA_NUMERO_UNK UNIQUE (numero_jornada);
 GO
 
--- 3. RECALCULAR participa_jornada.pontos_jornada
---    pontos = soma dos pontos dos titulares nos jogos da jornada, capitao a dobrar
---    pontos de um jogador = 4*golos + 2*assistencias - remates_falhados - 2*exclusoes_2min
---                           - 5*cartoes_vermelhos - 3*cartoes_azuis + 3*defesas_gr + 0.1*hpi
+-- recalcular pontos_jornada (titulares 1x, capitao 2x)
 UPDATE pjor
 SET pjor.pontos_jornada = ISNULL(x.pontos, 0.00)
 FROM dbo.participa_jornada AS pjor
@@ -73,10 +62,7 @@ LEFT JOIN (
 ) AS x ON x.id_plantel = pjor.id_plantel AND x.id_jornada = pjor.id_jornada;
 GO
 
--- 4. REMOVER ATRIBUTOS DERIVADOS
---    plantel.orcamento, plantel.pontos_acumulados, jogo.golos_casa, jogo.golos_fora,
---    participa_jogo.pontos_obtidos
---    Primeiro apagam-se as constraints DEFAULT (nomes gerados automaticamente pelo 01_ddl.sql)
+-- remover atributos derivados e respetivas constraints DEFAULT
 DECLARE @tabela VARCHAR(100), @constraint VARCHAR(200), @cmd VARCHAR(500);
 
 WHILE EXISTS (
@@ -112,7 +98,7 @@ GO
 ALTER TABLE dbo.participa_jogo DROP COLUMN pontos_obtidos;
 GO
 
--- 5. CHAVES CANDIDATAS (UNIQUE) E INTEGRIDADE DE DOMINIO
+-- chaves candidatas (UNIQUE) e constraints
 ALTER TABLE dbo.pais      ADD CONSTRAINT PAIS_SIGLA_UNK      UNIQUE (sigla);
 ALTER TABLE dbo.posicao   ADD CONSTRAINT POSICAO_NOME_UNK    UNIQUE (nome);
 ALTER TABLE dbo.posicao   ADD CONSTRAINT POSICAO_SIGLA_UNK   UNIQUE (sigla);
@@ -121,7 +107,7 @@ ALTER TABLE dbo.pavilhao  ADD CONSTRAINT PAVILHAO_NOME_UNK   UNIQUE (nome);
 ALTER TABLE dbo.treinador ADD CONSTRAINT TREINADOR_CLUBE_UNK UNIQUE (id_clube);
 GO
 
--- liga privada <=> tem codigo de acesso (o indice filtrado garante codigo unico; UNIQUE normal so admite 1 NULL)
+-- liga privada exige codigo_acesso unico; liga publica obriga a NULL
 ALTER TABLE dbo.liga ADD CONSTRAINT LIGA_PRIVADA_CODIGO_CK
     CHECK ((e_privada = 0 AND codigo_acesso IS NULL) OR (e_privada = 1 AND codigo_acesso IS NOT NULL));
 CREATE UNIQUE INDEX UX_LIGA_CODIGO_ACESSO ON dbo.liga(codigo_acesso) WHERE codigo_acesso IS NOT NULL;

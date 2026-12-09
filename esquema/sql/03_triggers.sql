@@ -1,42 +1,12 @@
--- ============================================================================
--- 03_triggers.sql  -  Triggers de integridade e recalculo (Fantasy Handball)
---
--- ORDEM DE EXECUCAO: 01_ddl -> 04_db_init -> normalizacao -> 02_sp_functions
---                    -> 03_triggers -> 05_any_other_matter
--- Pre-requisito: 02_sp_functions.sql (usa as UDFs dbo.udf_*).
--- Re-executavel: cada trigger e apagado (IF OBJECT_ID ... DROP) e recriado. Um trigger
--- por tabela e por assunto; cada CREATE esta na sua propria batch (GO).
---
--- REGRAS DE ESCRITA
---   * AFTER trigger, set-based: dispara 1 vez por instrucao (nao por linha) e trabalha
---     sobre as tabelas logicas inserted/deleted com JOIN/GROUP BY (nunca COUNT(*) = 1).
---   * Violacao: RAISERROR('mensagem', 16, 1); ROLLBACK TRAN; RETURN;
---   * IF UPDATE(coluna) evita validacoes quando a coluna relevante nao mudou.
---   * Integridade e recalculo de uma mesma tabela ficam no MESMO trigger (integridade
---     primeiro), porque a ordem entre triggers AFTER da mesma tabela nao e garantida.
---
--- JA GARANTIDO DECLARATIVAMENTE (01_ddl + normalizacao, nao repetido aqui):
---   capitao tem de ser titular (CHECK), no maximo 1 capitao por plantel (indice
---   filtrado), 2 arbitros distintos por jogo (PK de apita), clubes casa <> fora (CHECK),
---   max. 1 cartao vermelho/azul por jogador e jogo (CHECK), liga privada <=> codigo.
--- ============================================================================
 USE p3g2;
 GO
 
+-- necessario para indices filtrados em seleciona e liga
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
 
--- ============================================================================
--- 1. seleciona: integridade do plantel + recalculo da JORNADA ATUAL
---    Bloqueio tatico (INSERT/UPDATE/DELETE): com udf_TaticaBloqueada() = 1 (sem jornada
---      atual ou jornada atual ja com resultados) nao se altera e_titular/e_capitao,
---      nao se inserem titulares/capitaes e nao se vende um titular com jornada em curso.
---    Integridade (INSERT/UPDATE): max. 14 jogadores, custo <= orcamento inicial,
---      max. 7 titulares, max. 1 GR titular, e com 7 titulares exatamente 1 GR.
---    Recalculo (INSERT/UPDATE/DELETE): so a jornada atual (udf_JornadaAtual); as
---      jornadas concluidas mantem o historico. Sem jornada atual nao ha recalculo.
--- ============================================================================
+-- trigger set-based: valida bloqueio tatico, limites do plantel e recalcula apenas a jornada atual
 IF OBJECT_ID('dbo.trg_Seleciona_IntegridadeRecalculo', 'TR') IS NOT NULL DROP TRIGGER dbo.trg_Seleciona_IntegridadeRecalculo;
 GO
 
@@ -54,10 +24,9 @@ BEGIN
     UNION
     SELECT id_plantel FROM deleted;
 
-    -- ---------------- BLOQUEIO TATICO ----------------
     IF dbo.udf_TaticaBloqueada() = 1
     BEGIN
-        -- novos titulares/capitaes, ou mudanca de e_titular/e_capitao em linhas existentes
+        -- impede novos titulares/capitaes ou alteracao dos existentes com tatica bloqueada
         IF EXISTS (
             SELECT 1
             FROM inserted AS i
@@ -71,7 +40,7 @@ BEGIN
             RETURN;
         END;
 
-        -- vender titulares com a jornada em curso (jornada atual com resultados)
+        -- impede venda de titulares durante jornada em curso com resultados
         IF dbo.udf_JornadaAtual() IS NOT NULL
            AND EXISTS (
                 SELECT 1
@@ -89,7 +58,7 @@ BEGIN
         END;
     END;
 
-    -- ---------------- INTEGRIDADE (so quando ha linhas inseridas/atualizadas) ----------------
+    -- valida limites do plantel (max 14 jogadores, max 7 titulares, max 1 guarda-redes titular, max custo total)
     IF EXISTS (SELECT 1 FROM inserted)
     BEGIN
         IF (UPDATE(id_plantel) OR UPDATE(id_jogador))
@@ -172,7 +141,7 @@ BEGIN
         END;
     END;
 
-    -- ---------------- RECALCULO: apenas a jornada atual ----------------
+    -- recalculo apenas da jornada atual (mantem historico das concluidas)
     DECLARE @atual INT = dbo.udf_JornadaAtual();
 
     IF @atual IS NOT NULL
@@ -196,13 +165,7 @@ BEGIN
 END;
 GO
 
--- ============================================================================
--- 2. participa_jogo: coerencia das estatisticas + recalculo da jornada do jogo
---    Integridade (INSERT/UPDATE): o jogador pertence a um dos 2 clubes do jogo e o
---      jogo ja tem os 2 arbitros em apita.
---    Recalculo (INSERT/UPDATE/DELETE): participa_jornada apenas das jornadas dos
---      jogos alterados (titulares, capitao x2, usando o plantel atual).
--- ============================================================================
+-- valida clube do jogador, exigencia de 2 arbitros no jogo e recalcula jornadas afetadas
 IF OBJECT_ID('dbo.trg_ParticipaJogo_IntegridadeRecalculo', 'TR') IS NOT NULL DROP TRIGGER dbo.trg_ParticipaJogo_IntegridadeRecalculo;
 GO
 
@@ -268,12 +231,7 @@ BEGIN
 END;
 GO
 
--- ============================================================================
--- 3. apita: no maximo 2 arbitros por jogo; um jogo com estatisticas nao pode
---    ficar com menos de 2. ("Exatamente 2" so e verificavel ao registar
---    estatisticas, no trigger de participa_jogo, porque o 1.o arbitro inserido
---    deixa sempre o jogo temporariamente com 1; pr_AgendarJogo insere os 2 juntos.)
--- ============================================================================
+-- maximo 2 arbitros por jogo; jogos com estatisticas nao podem ficar com menos de 2
 IF OBJECT_ID('dbo.trg_Apita_Integridade', 'TR') IS NOT NULL DROP TRIGGER dbo.trg_Apita_Integridade;
 GO
 
@@ -313,15 +271,7 @@ BEGIN
 END;
 GO
 
--- ============================================================================
--- 4. jogo: integridade do calendario
---    * nao agenda em jornada com resultados (concluida/em curso)
---    * data_hora dentro de [data_inicio, data_fim] da jornada
---    * no maximo 9 jogos por jornada
---    * no maximo 1 jogo por clube na mesma jornada
---    * confrontos unicos na epoca: cada par (casa, fora) so aparece 1 vez
---    * um jogo com estatisticas nao pode mudar de clubes nem de jornada
--- ============================================================================
+-- valida o calendário dos jogos
 IF OBJECT_ID('dbo.trg_Jogo_Calendario', 'TR') IS NOT NULL DROP TRIGGER dbo.trg_Jogo_Calendario;
 GO
 
@@ -332,7 +282,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    -- 1. jogo com estatisticas e imutavel (clubes e jornada)
+    -- jogos com estatisticas nao mudam de clubes nem de jornada
     IF (UPDATE(id_clube_casa) OR UPDATE(id_clube_fora) OR UPDATE(id_jornada))
        AND EXISTS (
             SELECT 1
@@ -347,7 +297,7 @@ BEGIN
         RETURN;
     END;
 
-    -- 2. nao agendar (nem mover jogos para) jornadas que ja tem resultados
+    -- impede agendar ou mover jogos para jornadas com resultados
     IF UPDATE(id_jornada)
        AND EXISTS (
             SELECT 1
@@ -367,7 +317,7 @@ BEGIN
         RETURN;
     END;
 
-    -- 3. data_hora dentro da janela da jornada
+    -- data_hora dentro do intervalo da jornada
     IF (UPDATE(data_hora) OR UPDATE(id_jornada))
        AND EXISTS (
             SELECT 1
@@ -383,7 +333,7 @@ BEGIN
 
     IF UPDATE(id_jornada) OR UPDATE(id_clube_casa) OR UPDATE(id_clube_fora)
     BEGIN
-        -- 4. no maximo 9 jogos por jornada
+        -- maximo 9 jogos por jornada
         IF EXISTS (
             SELECT 1
             FROM dbo.jogo AS g
@@ -397,7 +347,7 @@ BEGIN
             RETURN;
         END;
 
-        -- 5. no maximo 1 jogo por clube na mesma jornada (casa ou fora)
+        -- maximo 1 jogo por clube na mesma jornada
         IF EXISTS (
             SELECT 1
             FROM (
@@ -418,7 +368,7 @@ BEGIN
             RETURN;
         END;
 
-        -- 6. confrontos unicos na epoca: o par (casa, fora) so pode existir uma vez
+        -- confrontos unicos na epoca (par casa/fora)
         IF EXISTS (
             SELECT 1
             FROM dbo.jogo AS g
@@ -436,11 +386,7 @@ BEGIN
 END;
 GO
 
--- ============================================================================
--- 5. jogador: transferencia com historico
---    Os golos de cada clube num jogo resultam do clube ATUAL de cada jogador;
---    mudar o clube de quem ja tem estatisticas reescreveria resultados antigos.
--- ============================================================================
+-- impede mudar clube de jogador com estatisticas para nao alterar resultados passados
 IF OBJECT_ID('dbo.trg_Jogador_TransferenciaComHistorico', 'TR') IS NOT NULL DROP TRIGGER dbo.trg_Jogador_TransferenciaComHistorico;
 GO
 
