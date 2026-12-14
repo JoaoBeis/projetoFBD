@@ -1019,3 +1019,127 @@ BEGIN
     END CATCH
 END;
 GO
+
+-- Atualizar valores de mercado dos jogadores com base nos pontos obtidos na jornada.
+-- Cursor percorre todos os jogadores que participaram em jogos da jornada e calcula a valorização/desvalorização.
+IF OBJECT_ID('dbo.pr_AtualizarValoresMercadoJornada', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.pr_AtualizarValoresMercadoJornada;
+GO
+
+CREATE PROCEDURE dbo.pr_AtualizarValoresMercadoJornada
+    @id_jornada INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.jornada WHERE id_jornada = @id_jornada)
+    BEGIN
+        RAISERROR('Jornada não encontrada.', 16, 1);
+        RETURN;
+    END;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM dbo.participa_jogo AS pj
+        INNER JOIN dbo.jogo AS jg ON jg.id_jogo = pj.id_jogo
+        WHERE jg.id_jornada = @id_jornada
+    )
+    BEGIN
+        RAISERROR('A jornada selecionada ainda não tem estatísticas registadas.', 16, 1);
+        RETURN;
+    END;
+
+    CREATE TABLE #ResumoValorizacao (
+        id_jogador      INT,
+        nome_jogador    VARCHAR(101),
+        pontos_jornada  DECIMAL(8,2),
+        valor_anterior  DECIMAL(12,2),
+        valor_novo      DECIMAL(12,2),
+        variacao_pct    DECIMAL(5,2)
+    );
+
+    DECLARE @id_jogador     INT,
+            @nome_jogador   VARCHAR(101),
+            @pontos         DECIMAL(8,2),
+            @valor_atual    DECIMAL(12,2),
+            @valor_novo     DECIMAL(12,2),
+            @fator          DECIMAL(5,4),
+            @pct            DECIMAL(5,2);
+
+    DECLARE cur_jogadores_jornada CURSOR LOCAL FAST_FORWARD FOR
+        SELECT
+            pj.id_jogador,
+            CONCAT(pe.primeiro_nome, ' ', pe.apelido),
+            SUM(dbo.udf_CalcularPontosJogadorJogo(
+                pj.golos, pj.assistencias, pj.remates_falhados, pj.exclusoes_2min,
+                pj.cartoes_vermelhos, pj.cartoes_azuis, pj.defesas_gr, pj.hpi
+            )),
+            j.valor_mercado
+        FROM dbo.participa_jogo AS pj
+        INNER JOIN dbo.jogo    AS jg ON jg.id_jogo   = pj.id_jogo
+        INNER JOIN dbo.jogador AS j  ON j.id_jogador = pj.id_jogador
+        INNER JOIN dbo.pessoa  AS pe ON pe.id_pessoa = j.id_jogador
+        WHERE jg.id_jornada = @id_jornada
+        GROUP BY pj.id_jogador, pe.primeiro_nome, pe.apelido, j.valor_mercado;
+
+    BEGIN TRY
+        BEGIN TRAN;
+
+        OPEN cur_jogadores_jornada;
+        FETCH NEXT FROM cur_jogadores_jornada
+            INTO @id_jogador, @nome_jogador, @pontos, @valor_atual;
+
+        WHILE @@FETCH_STATUS = 0
+        BEGIN
+            IF @pontos >= 18.0
+                SET @fator = 1.08;      -- +8%
+            ELSE IF @pontos >= 10.0
+                SET @fator = 1.04;      -- +4%
+            ELSE IF @pontos >= 4.0
+                SET @fator = 1.00;      --  0%
+            ELSE
+                SET @fator = 0.96;      -- -4%
+
+            SET @valor_novo = ROUND(@valor_atual * @fator, 2);
+
+            IF @valor_novo < 500000.00
+                SET @valor_novo = 500000.00;
+
+            SET @pct = CAST((@fator - 1.0) * 100 AS DECIMAL(5,2));
+
+            UPDATE dbo.jogador
+            SET valor_mercado = @valor_novo
+            WHERE id_jogador = @id_jogador;
+
+            INSERT INTO #ResumoValorizacao
+                (id_jogador, nome_jogador, pontos_jornada, valor_anterior, valor_novo, variacao_pct)
+            VALUES
+                (@id_jogador, @nome_jogador, @pontos, @valor_atual, @valor_novo, @pct);
+
+            FETCH NEXT FROM cur_jogadores_jornada
+                INTO @id_jogador, @nome_jogador, @pontos, @valor_atual;
+        END;
+
+        CLOSE cur_jogadores_jornada;
+        DEALLOCATE cur_jogadores_jornada;
+
+        COMMIT TRAN;
+
+        SELECT *
+        FROM #ResumoValorizacao
+        ORDER BY variacao_pct DESC, pontos_jornada DESC;
+    END TRY
+    BEGIN CATCH
+        IF CURSOR_STATUS('local', 'cur_jogadores_jornada') >= -1
+        BEGIN
+            CLOSE cur_jogadores_jornada;
+            DEALLOCATE cur_jogadores_jornada;
+        END;
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRAN;
+
+        DECLARE @msg NVARCHAR(2048) = ERROR_MESSAGE();
+        RAISERROR('%s', 16, 1, @msg);
+    END CATCH
+END;
+GO
