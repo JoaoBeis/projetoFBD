@@ -1125,9 +1125,10 @@ BEGIN
 
         COMMIT TRAN;
 
-        SELECT *
-        FROM #ResumoValorizacao
-        ORDER BY variacao_pct DESC, pontos_jornada DESC;
+        SELECT r.*
+        FROM #ResumoValorizacao AS r
+        INNER JOIN dbo.pessoa AS pe ON pe.id_pessoa = r.id_jogador
+        ORDER BY pe.apelido, pe.primeiro_nome;
     END TRY
     BEGIN CATCH
         IF CURSOR_STATUS('local', 'cur_jogadores_jornada') >= -1
