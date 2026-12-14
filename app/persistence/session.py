@@ -112,6 +112,18 @@ def call_proc(proc: str, params: tuple = (), outputs: tuple = ()) -> dict:
         return result
 
 
+def call_proc_rows(proc: str, params: tuple = ()) -> list[dict]:
+    """Executa dbo.<proc> que altera dados e devolve um result-set (SELECT)."""
+    args = ", ".join(["?"] * len(params))
+    sql = f"SET NOCOUNT ON; EXEC dbo.{proc} {args};" if args else f"SET NOCOUNT ON; EXEC dbo.{proc};"
+    with closing(create_connection()) as conn:
+        cursor = conn.cursor()
+        cursor.execute(sql, params)
+        rows = _rows(cursor)
+        conn.commit()
+        return rows
+
+
 _SQLSERVER_MSG = re.compile(r"\[SQL Server\](.*?)\s*\(\d+\)", re.S)
 
 

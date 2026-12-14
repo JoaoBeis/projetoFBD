@@ -402,6 +402,7 @@ def jogos():
         jogos=repo.list_jogos(),
         clubes=repo.list_clubes(),
         arbitros=repo.list_arbitros(),
+        resumo_valorizacao=session.pop("resumo_valorizacao", None),
     )
 
 
@@ -415,6 +416,28 @@ def criar_jornada():
         flash("Indica as datas de início e de fim da jornada.", "error")
         return redirect(url_for("jogos"))
     run_db(repo.create_jornada, form_int("numero_jornada", 0), inicio, fim, success="Jornada criada com sucesso!")
+    return redirect(url_for("jogos"))
+
+
+@app.route("/jogos/jornadas/atualizar-mercado", methods=["POST"])
+@admin_required
+def atualizar_mercado_jornada():
+    id_jornada = form_int("id_jornada", 0)
+    ok, rows = run_db(repo.atualizar_valores_mercado_jornada, id_jornada)
+    if ok and rows is not None:
+        # Converte Decimal para float para serialização JSON na sessão Flask
+        session["resumo_valorizacao"] = [
+            {
+                "id_jogador": r["id_jogador"],
+                "nome_jogador": r["nome_jogador"],
+                "pontos_jornada": float(r["pontos_jornada"]),
+                "valor_anterior": float(r["valor_anterior"]),
+                "valor_novo": float(r["valor_novo"]),
+                "variacao_pct": float(r["variacao_pct"]),
+            }
+            for r in rows
+        ]
+        flash(f"Valores de mercado atualizados para {len(rows)} jogadores!", "success")
     return redirect(url_for("jogos"))
 
 

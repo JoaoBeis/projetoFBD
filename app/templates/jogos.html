@@ -11,11 +11,53 @@
   </div>
   {% if is_admin %}
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <button type="button" class="btn btn-secondary" onclick="openModal('modal-atualizar-mercado')">Atualizar Mercado</button>
       <button type="button" class="btn btn-secondary" onclick="openModal('modal-nova-jornada')">+ Nova Jornada</button>
       <button type="button" class="btn btn-gold" onclick="openModal('modal-novo-jogo')">+ Agendar Jogo</button>
     </div>
   {% endif %}
 </div>
+
+{% if resumo_valorizacao %}
+<div class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <h2 class="card-title">Resumo da Atualização de Valores de Mercado</h2>
+    <span class="tag tag-gold tabular">{{ resumo_valorizacao | length }} Jogadores</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Jogador</th>
+          <th>Pts Jornada</th>
+          <th>Valor Anterior</th>
+          <th>Novo Valor</th>
+          <th>Variação</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in resumo_valorizacao %}
+          <tr>
+            <td><strong>{{ r.nome_jogador }}</strong></td>
+            <td class="tabular">{{ "{:.2f}".format(r.pontos_jornada) }}</td>
+            <td class="tabular" style="color: var(--text-secondary);">{{ "{:,.2f} €".format(r.valor_anterior) }}</td>
+            <td class="tabular" style="font-weight: 700; color: var(--gold-accent);">{{ "{:,.2f} €".format(r.valor_novo) }}</td>
+            <td class="tabular">
+              {% if r.variacao_pct > 0 %}
+                <span class="tag tag-gold">+{{ "{:.2f}".format(r.variacao_pct) }}%</span>
+              {% elif r.variacao_pct < 0 %}
+                <span class="tag">{{ "{:.2f}".format(r.variacao_pct) }}%</span>
+              {% else %}
+                <span class="tag tag-blue">0.00%</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
 
 <!-- FILTRO POR JORNADA (Calendário global) -->
 <div class="pill-tabs">
@@ -197,6 +239,39 @@
       </div>
     </form>
     {% endif %}
+  </div>
+</div>
+
+<!-- MODAL: ATUALIZAR VALORES DE MERCADO (CURSOR) -->
+<div id="modal-atualizar-mercado" class="modal-backdrop">
+  <div class="modal-box" style="max-width: 460px;">
+    <div class="modal-header">
+      <h2 class="card-title">Atualizar Valores de Mercado</h2>
+      <button type="button" class="modal-close" aria-label="Fechar" onclick="closeModal('modal-atualizar-mercado')">&times;</button>
+    </div>
+
+    <form action="/jogos/jornadas/atualizar-mercado" method="POST">
+      <div class="form-group">
+        <label for="mercado-jornada">Jornada a processar *</label>
+        <select id="mercado-jornada" name="id_jornada" required>
+          <option value="">-- Selecionar Jornada --</option>
+          {% for jor in jornadas | default([]) %}
+            <option value="{{ jor.id_jornada }}">
+              Jornada {{ jor.numero_jornada }} ({{ jor.data_inicio }} a {{ jor.data_fim }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <p class="modal-note">
+        Recalcula o valor de mercado de cada participante da jornada consoante os pontos obtidos (+8% &ge; 18 pts, +4% &ge; 10 pts, 0% &ge; 4 pts, &minus;4% &lt; 4 pts; mínimo 500.000,00 &euro;).
+      </p>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-atualizar-mercado')">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Executar Atualização</button>
+      </div>
+    </form>
   </div>
 </div>
 

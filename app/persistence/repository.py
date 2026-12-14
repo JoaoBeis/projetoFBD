@@ -6,7 +6,7 @@ violação de regra volta como pyodbc.Error (ver session.db_error_message).
 """
 from datetime import date, datetime
 
-from persistence.session import call_proc, fetch_all, fetch_one
+from persistence.session import call_proc, call_proc_rows, fetch_all, fetch_one
 
 _JOGADOR_SELECT = """
     SELECT j.id_jogador, pe.primeiro_nome, pe.apelido, pe.data_nasc, j.nome_pais,
@@ -345,3 +345,6 @@ def save_stats(id_jogo: int, id_jogador: int, s: dict) -> None:
         (id_jogo, id_jogador, s["golos"], s["assistencias"], s["remates_falhados"], s["exclusoes_2min"],
          s["cartoes_vermelhos"], s["cartoes_azuis"], s["defesas_gr"], s["hpi"]),
     )
+
+def atualizar_valores_mercado_jornada(id_jornada: int) -> list[dict]:
+    return call_proc_rows("pr_AtualizarValoresMercadoJornada", (id_jornada,))
